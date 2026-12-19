@@ -145,6 +145,9 @@ function bodySVG(ex) {
     <g transform="translate(110 0)">${bodyFig('back', ex.p, ex.s)}</g>
     <text x="50" y="210">Vorne</text><text x="160" y="210">Hinten</text></svg>`;
 }
+function tileBody(ex) {
+  return `<svg class="tilebody" viewBox="4 2 202 198" aria-hidden="true"><g>${bodyFig('front', ex.p, ex.s)}</g><g transform="translate(110 0)">${bodyFig('back', ex.p, ex.s)}</g></svg>`;
+}
 function miniBody(ex) {
   const view = ex.p.some(m => BACK_ONLY.includes(m)) ? 'back' : 'front';
   return `<svg class="mini" viewBox="8 2 84 196" aria-hidden="true">${bodyFig(view, ex.p, ex.s)}</svg>`;
@@ -339,7 +342,7 @@ function vTplEdit(t) {
 }
 
 /* ---------- Ansicht: Übungen ---------- */
-let exQ = '', exCat = '';
+let exCat = '', exType = '';
 function chipsHTML(sel, action) {
   return `<div class="chips"><button class="chipf ${!sel ? 'on' : ''}" data-a="${action}" data-c="">Alle</button>` +
     Object.entries(CATS).map(([k, v]) => `<button class="chipf ${sel === k ? 'on' : ''}" data-a="${action}" data-c="${k}">${v}</button>`).join('') + '</div>';
@@ -360,9 +363,23 @@ function exListHTML(q, cat, action) {
   }
   return h;
 }
+function exCard(e) {
+  return `<div class="excard" data-a="openEx" data-id="${e.id}">
+    <div class="eximg">${tileBody(e)}</div>
+    <div class="exname">${esc(e.name)}</div>
+    <div class="exsub">${esc(CATS[e.cat] || 'Eigene')}</div></div>`;
+}
 function vExercises() {
-  const h = `<input class="inp search" type="search" placeholder="Übung oder Muskel suchen…" value="${esc(exQ)}" data-i="exSearch">
-    ${chipsHTML(exCat, 'exCat')}<div id="exlist">${exListHTML(exQ, exCat, 'openEx')}</div>
+  const order = Object.keys(CATS);
+  const list = allEx()
+    .filter(e => (!exCat || e.cat === exCat) && (!exType || (e.t || []).includes(exType)))
+    .sort((a, b) => (order.indexOf(a.cat) - order.indexOf(b.cat)) || a.name.localeCompare(b.name, 'de'));
+  const h = `<div class="filters">
+      <button class="fpill ${exCat ? 'on' : ''}" data-a="pickBodyGroup">${exCat ? esc(CATS[exCat]) : 'Körpergruppe'}<span class="caret">▾</span></button>
+      <button class="fpill ${exType ? 'on' : ''}" data-a="pickType">${exType ? esc(TYPES[exType]) : 'Trainingsart'}<span class="caret">▾</span></button>
+    </div>
+    ${list.length ? `<div class="exgrid">${list.map(exCard).join('')}</div>`
+      : `<div class="empty">Keine Übung für diese Auswahl.<br><button class="link" data-a="resetExFilter">Filter zurücksetzen</button></div>`}
     <button class="btn ghost" data-a="newCustomEx">+ Eigene Übung anlegen</button>`;
   return { title: 'Übungen', html: h };
 }
@@ -486,9 +503,10 @@ function pickExercise(cb) {
 function customExForm() {
   openSheet(`<div class="sheethead"><b>Eigene Übung</b><button class="icon" data-a="closeSheet" aria-label="Schließen">✕</button></div>
     <label class="field"><span>Name</span><input class="inp" id="cxName" placeholder="z. B. Butterfly-Maschine"></label>
-    <label class="field"><span>Kategorie</span><select class="inp" id="cxCat">${Object.entries(CATS).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></label>
+    <label class="field"><span>Körpergruppe</span><select class="inp" id="cxCat">${Object.entries(CATS).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></label>
     <label class="field"><span>Hauptmuskel</span><select class="inp" id="cxMus">${Object.entries(MUSCLES).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></label>
-    <label class="field"><span>Gerät (optional)</span><input class="inp" id="cxEq" placeholder="z. B. Maschine"></label>
+    <label class="field"><span>Trainingsart</span><select class="inp" id="cxType">${Object.entries(TYPES).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></label>
+    <label class="field"><span>Gerät (optional)</span><input class="inp" id="cxEq" placeholder="z. B. Butterfly-Maschine"></label>
     <label class="field"><span>Notiz zur Ausführung (optional)</span><textarea class="inp" id="cxNote" rows="3"></textarea></label>
     <button class="btn" data-a="saveCustomEx">Übung speichern</button>`);
 }
@@ -649,7 +667,11 @@ const A = {
   },
   toggleMonth: el => { const m = el.dataset.m; if (openMonths.has(m)) openMonths.delete(m); else openMonths.add(m); render(true); },
 
-  exCat: el => { exCat = el.dataset.c; render(true); },
+  pickBodyGroup: () => actionSheet('Körpergruppe', [['', 'Alle Körpergruppen'], ...Object.entries(CATS)].map(([k, v]) =>
+    ({ label: (exCat === k ? '✓ ' : '') + v, fn: () => { exCat = k; render(); window.scrollTo(0, 0); } }))),
+  pickType: () => actionSheet('Trainingsart', [['', 'Alle Trainingsarten'], ...Object.entries(TYPES)].map(([k, v]) =>
+    ({ label: (exType === k ? '✓ ' : '') + v, fn: () => { exType = k; render(); window.scrollTo(0, 0); } }))),
+  resetExFilter: () => { exCat = ''; exType = ''; render(); },
   pickCat: el => {
     pickCat = el.dataset.c;
     $('#pickchips').innerHTML = chipsHTML(pickCat, 'pickCat');
@@ -669,7 +691,7 @@ const A = {
     if (!name) { toast('Bitte einen Namen eingeben.'); return; }
     const note = $('#cxNote').value.trim();
     const ex = { id: 'c_' + uid(), custom: true, name, cat: $('#cxCat').value, equip: $('#cxEq').value.trim(),
-      p: [$('#cxMus').value], s: [], steps: note ? [note] : [], tips: [], errors: [] };
+      t: [$('#cxType').value], p: [$('#cxMus').value], s: [], steps: note ? [note] : [], tips: [], errors: [] };
     S.customExercises.push(ex); save();
     const cb = pickCb; pickCb = null; closeSheet();
     toast('Übung angelegt ✓');
@@ -701,7 +723,6 @@ const A = {
 const I = {
   setW: el => { const ei = +el.dataset.e; S.active.entries[ei].sets[+el.dataset.s].w = el.value; save(); refreshPlaceholders(ei); },
   setR: el => { const ei = +el.dataset.e; S.active.entries[ei].sets[+el.dataset.s].r = el.value; save(); refreshPlaceholders(ei); },
-  exSearch: el => { exQ = el.value; $('#exlist').innerHTML = exListHTML(exQ, exCat, 'openEx'); },
   pickSearch: el => { pickQ = el.value; $('#picklist').innerHTML = exListHTML(pickQ, pickCat, 'pick'); },
   tName: el => { cur().draft.name = el.value; },
   itSets: el => { cur().draft.items[+el.dataset.k].sets = el.value; },

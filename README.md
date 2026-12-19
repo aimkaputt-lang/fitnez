@@ -9,7 +9,7 @@ Die App hat drei Seiten, erreichbar über die Leiste unten:
 - **Home:** eigene Workouts erstellen (Name, Übungen, Sätze × Wiederholungen) und mit einem Tipp starten, oder ein freies Training beginnen. Während des Trainings trägst du Gewicht (kg) und Wiederholungen pro Satz ein und hakst ihn mit ✓ ab. Die Werte vom letzten Mal stehen als Vorschlag drin. Ein Pausen-Timer startet automatisch.
 - **History:** alle gespeicherten Workouts, nach Monaten sortiert. Ein Monat lässt sich aufklappen, die Zahl in Klammern zeigt die Anzahl der Workouts. Ein Tipp auf ein Workout zeigt alle Sätze, die Dauer und das Volumen.
 - **Einstellungen** (Zahnrad oben rechts auf Home): Pausenzeit, Backup exportieren und importieren, alle Daten löschen.
-- **Übungen:** über 40 Übungen mit Schritt-für-Schritt-Anleitung, Tipps, häufigen Fehlern, einer Körpergrafik der trainierten Muskeln und deinem Fortschritt (Diagramm, Bestleistung). Eigene Übungen lassen sich hinzufügen.
+- **Übungen:** Kacheln mit Filter nach Körpergruppe und Trainingsart (Langhantel, Kurzhantel, Maschine, Kabelzug, Körpergewicht). Über 40 Übungen mit Schritt-für-Schritt-Anleitung, Tipps, häufigen Fehlern, einer Körpergrafik der trainierten Muskeln und deinem Fortschritt (Diagramm, Bestleistung). Eigene Übungen lassen sich hinzufügen.
 
 ## Auf GitHub Pages veröffentlichen
 
@@ -40,4 +40,4 @@ Ab jetzt startet FitLog wie eine App über das Symbol auf dem Home-Bildschirm.
 
 ## App später ändern
 
-Geänderte Dateien einfach erneut auf GitHub hochladen. Damit iPhones die neue Version sicher laden, in `sw.js` die Zeile `const CACHE = 'fitlog-v6';` hochzählen (z. B. auf `fitlog-v7`). Die App lädt die neue Version automatisch, sobald sie online geöffnet wird.
+Geänderte Dateien einfach erneut auf GitHub hochladen. Damit iPhones die neue Version sicher laden, in `sw.js` die Zeile `const CACHE = 'fitlog-v7';` hochzählen (z. B. auf `fitlog-v8`). Die App lädt die neue Version automatisch, sobald sie online geöffnet wird.

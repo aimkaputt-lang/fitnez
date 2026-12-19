@@ -533,5 +533,30 @@ const EXERCISES = [
   },
 ];
 
-// Keine vorgefertigten Pläne – eigene Pläne legst du in der App unter „Pläne“ an.
+// Trainingsart (Filter auf der Übungen-Seite)
+const TYPES = {
+  langhantel: 'Langhantel',
+  kurzhantel: 'Kurzhantel',
+  maschine: 'Maschine',
+  kabel: 'Kabelzug',
+  koerper: 'Körpergewicht',
+};
+const EX_TYPES = {
+  bankdruecken: ['langhantel'], schraegbank_kh: ['kurzhantel'], brustpresse: ['maschine'], liegestuetze: ['koerper'],
+  kabel_fliegende: ['kabel'], dips: ['koerper'],
+  klimmzuege: ['koerper'], latzug: ['kabel', 'maschine'], lh_rudern: ['langhantel'], kh_rudern: ['kurzhantel'],
+  kabelrudern: ['kabel'], kreuzheben: ['langhantel'], hyperextensions: ['koerper'],
+  military_press: ['langhantel'], kh_schulterdruecken: ['kurzhantel'], seitheben: ['kurzhantel'], reverse_flys: ['kurzhantel'],
+  face_pulls: ['kabel'], shrugs: ['kurzhantel', 'langhantel'],
+  lh_curls: ['langhantel'], kh_curls: ['kurzhantel'], hammer_curls: ['kurzhantel'], trizeps_kabel: ['kabel'],
+  skull_crushers: ['langhantel'], ueberkopf_trizeps: ['kurzhantel', 'kabel'], enges_bankdruecken: ['langhantel'],
+  kniebeugen: ['langhantel'], goblet_squat: ['kurzhantel'], beinpresse: ['maschine'], rumaenisches_kh: ['langhantel', 'kurzhantel'],
+  ausfallschritte: ['kurzhantel', 'koerper'], bulgarian: ['kurzhantel', 'koerper'], beinstrecker: ['maschine'],
+  beinbeuger: ['maschine'], hip_thrust: ['langhantel'], wadenheben: ['maschine', 'kurzhantel'],
+  plank: ['koerper'], crunches: ['koerper'], beinheben_haengend: ['koerper'], russian_twist: ['koerper'],
+  cable_crunch: ['kabel'], ab_wheel: ['koerper'],
+};
+EXERCISES.forEach(e => { e.t = EX_TYPES[e.id] || []; });
+
+// Keine vorgefertigten Pläne.
 const PLANS = [];

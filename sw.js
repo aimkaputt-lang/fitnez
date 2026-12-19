@@ -1,7 +1,7 @@
 /* FitLog Service Worker – macht die App offline nutzbar.
    Online wird immer die neueste Version von GitHub geladen,
    offline (oder bei sehr schlechtem Empfang) die zuletzt gespeicherte. */
-const CACHE = 'fitlog-v6';
+const CACHE = 'fitlog-v7';
 const ASSETS = [
   './', './index.html', './styles.css', './app.js', './data.js', './manifest.webmanifest',
   './icons/apple-touch-icon.png', './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-512.png',
