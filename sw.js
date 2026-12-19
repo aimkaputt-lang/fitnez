@@ -1,6 +1,6 @@
 /* FitLog Service Worker – macht die App offline nutzbar.
    Bei Änderungen an der App die Versionsnummer erhöhen. */
-const CACHE = 'fitlog-v2';
+const CACHE = 'fitlog-v3';
 const ASSETS = [
   './', './index.html', './styles.css', './app.js', './data.js', './manifest.webmanifest',
   './icons/apple-touch-icon.png', './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-512.png',

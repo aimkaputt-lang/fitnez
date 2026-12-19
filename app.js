@@ -12,7 +12,7 @@ const clone = o => JSON.parse(JSON.stringify(o));
 
 /* ---------- Speicher ---------- */
 function defaults() {
-  return { workouts: [], plans: [], customExercises: [], active: null, settings: { planId: 'gk', rest: 90 } };
+  return { workouts: [], plans: [], customExercises: [], active: null, settings: { planId: null, rest: 90 } };
 }
 function load() {
   try {
@@ -34,6 +34,7 @@ const getEx = id => EXMAP[id] || S.customExercises.find(e => e.id === id) ||
   { id, name: 'Unbekannte Übung', cat: '', equip: '', p: [], s: [], steps: [], tips: [], errors: [] };
 const allPlans = () => [...PLANS, ...S.plans];
 const getPlan = id => allPlans().find(p => p.id === id);
+const activePlan = () => getPlan(S.settings.planId) || allPlans()[0] || null;
 const muscleNames = arr => arr.map(m => MUSCLES[m] || m).join(', ');
 
 const fmtDate = (t, o = { weekday: 'short', day: 'numeric', month: 'short' }) => new Date(t).toLocaleDateString('de-DE', o);
@@ -194,17 +195,22 @@ function render(keepScroll) {
 /* ---------- Ansicht: Training ---------- */
 function vTrain() {
   if (S.active) return vActive();
-  const plan = getPlan(S.settings.planId) || PLANS[0];
+  const plan = activePlan();
   let h = `<div class="stats">
     <div class="stat"><b>${weekCount()}</b><span>Diese Woche</span></div>
     <div class="stat"><b>${streakWeeks()}</b><span>Wochen in Folge</span></div>
     <div class="stat"><b>${S.workouts.length}</b><span>Gesamt</span></div></div>`;
+  if (plan) {
   const next = nextDayIdx(plan);
   h += `<div class="sec-row"><h2 class="sec">${esc(plan.name)}</h2><button class="link" data-a="tab" data-t="plans">Plan wechseln</button></div>`;
   h += plan.days.map((d, i) => `<div class="row" data-a="startDay" data-plan="${plan.id}" data-day="${i}">
       <div class="grow"><div class="rt">${esc(d.name)} ${i === next ? '<span class="badge">Als Nächstes</span>' : ''}</div>
       <div class="rs">${d.items.length} Übungen · ${esc(d.items.map(it => getEx(it.ex).name).join(', '))}</div></div>
       <span class="go">Start</span></div>`).join('');
+  } else {
+    h += `<div class="card hint-card"><b>Noch kein Trainingsplan</b><br>Erstelle deinen eigenen Plan mit Trainingstagen und Übungen. Danach kannst du jeden Tag hier mit einem Tipp starten.</div>
+      <button class="btn ghost" data-a="newPlan">+ Eigenen Plan erstellen</button>`;
+  }
   h += `<button class="btn" data-a="startEmpty">+ Freies Training starten</button>`;
   const last = S.workouts[S.workouts.length - 1];
   if (last) {
@@ -212,7 +218,7 @@ function vTrain() {
       <div class="row" data-a="openWorkoutTab" data-id="${last.id}"><div class="grow"><div class="rt">${esc(last.name)}</div>
       <div class="rs">${fmtDate(last.start, { weekday: 'long', day: 'numeric', month: 'long' })} · ${fmtDur(last.end - last.start)} · ${fmtVol(volume(last))}</div></div><span class="chev">›</span></div>`;
   } else {
-    h += `<div class="card hint-card"><b>Willkommen bei FitLog!</b><br>Wähle oben einen Trainingstag oder starte ein freies Training. Unter „Übungen“ findest du zu jeder Übung eine Anleitung und die trainierten Muskeln.</div>`;
+    h += `<div class="card hint-card"><b>Willkommen bei FitLog!</b><br>Starte ein Training aus deinem Plan oder ein freies Training. Unter „Übungen“ findest du zu jeder Übung eine Anleitung und die trainierten Muskeln.</div>`;
   }
   return { title: 'Training', html: h };
 }
@@ -322,11 +328,10 @@ function finishWorkout() {
 /* ---------- Ansicht: Pläne ---------- */
 function vPlans() {
   const card = p => `<div class="row" data-a="openPlan" data-id="${p.id}">
-      <div class="grow"><div class="rt">${esc(p.name)} ${p.id === S.settings.planId ? '<span class="badge">Aktiv</span>' : ''}</div>
+      <div class="grow"><div class="rt">${esc(p.name)} ${p.id === activePlan()?.id ? '<span class="badge">Aktiv</span>' : ''}</div>
       <div class="rs">${p.days.length} Trainingstage${p.desc ? ' · ' + esc(p.desc) : ''}</div></div><span class="chev">›</span></div>`;
-  let h = `<h2 class="sec">Vorlagen</h2>` + PLANS.map(card).join('');
-  h += `<h2 class="sec">Eigene Pläne</h2>`;
-  h += S.plans.length ? S.plans.map(card).join('') : `<div class="empty">Noch keine eigenen Pläne. Erstelle einen neuen oder kopiere eine Vorlage und passe sie an.</div>`;
+  let h = PLANS.length ? `<h2 class="sec">Vorlagen</h2>` + PLANS.map(card).join('') + `<h2 class="sec">Eigene Pläne</h2>` : '';
+  h += S.plans.length ? S.plans.map(card).join('') : `<div class="empty">Noch keine Pläne. Erstelle deinen ersten eigenen Trainingsplan.</div>`;
   h += `<button class="btn" data-a="newPlan">+ Eigenen Plan erstellen</button>`;
   return { title: 'Trainingspläne', html: h };
 }
@@ -334,7 +339,7 @@ function vPlan(t) {
   const p = getPlan(t.id);
   if (!p) return { title: 'Plan', html: '<div class="empty">Plan nicht gefunden.</div>' };
   let h = p.desc ? `<p class="lead">${esc(p.desc)}</p>` : '';
-  h += p.id === S.settings.planId
+  h += p.id === activePlan()?.id
     ? `<div class="activebox">✓ Das ist dein aktiver Plan</div>`
     : `<button class="btn" data-a="setPlan" data-id="${p.id}">Als aktiven Plan festlegen</button>`;
   p.days.forEach((d, i) => {
@@ -654,7 +659,7 @@ const A = {
   deletePlan: el => {
     if (!confirm('Diesen Plan wirklich löschen? Deine gespeicherten Trainings bleiben erhalten.')) return;
     S.plans = S.plans.filter(p => p.id !== el.dataset.id);
-    if (S.settings.planId === el.dataset.id) S.settings.planId = 'gk';
+    if (S.settings.planId === el.dataset.id) S.settings.planId = S.plans[0]?.id || null;
     save(); stack = []; render();
   },
   addDay: () => { const d = cur().draft; d.days.push({ name: `Tag ${d.days.length + 1}`, items: [] }); render(true); },
@@ -677,6 +682,7 @@ const A = {
     d.days.forEach(x => x.items.forEach(it => { it.sets = Math.max(1, parseInt(it.sets) || 3); }));
     if (d.id) S.plans = S.plans.map(p => p.id === d.id ? d : p);
     else { d.id = 'u_' + uid(); S.plans.push(d); }
+    if (!getPlan(S.settings.planId)) S.settings.planId = d.id;
     save(); toast('Plan gespeichert ✓');
     stack = [{ v: 'plan', id: d.id }]; render(); window.scrollTo(0, 0);
   },
