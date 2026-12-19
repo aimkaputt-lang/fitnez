@@ -10,7 +10,9 @@
   --acc-ink: #06172b;
   --danger: #ff6464;
   --r: 16px;
-  --nav: 58px;
+  --nav: 82px;
+  --bar: #2b2f3a;
+  --bar-ink: #b4bccb;
 }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 html { -webkit-text-size-adjust: 100%; }
@@ -39,19 +41,27 @@ header h1 { margin: 0; font-size: 22px; font-weight: 800; letter-spacing: -.02em
 
 main { padding: 14px 16px; max-width: 640px; margin: 0 auto; }
 
-/* Bottom navigation */
+/* Bottom navigation – schwebende Leiste */
 nav {
-  position: fixed; left: 0; right: 0; bottom: 0; z-index: 20;
-  display: flex; padding-bottom: env(safe-area-inset-bottom);
-  background: rgba(20, 23, 28, .92);
-  -webkit-backdrop-filter: saturate(160%) blur(16px); backdrop-filter: saturate(160%) blur(16px);
-  border-top: 1px solid var(--line);
+  position: fixed; z-index: 20;
+  left: 16px; right: 16px; bottom: calc(env(safe-area-inset-bottom) + 10px);
+  max-width: 440px; margin: 0 auto;
+  display: flex; gap: 4px; padding: 6px;
+  background: var(--bar);
+  border: 1px solid rgba(255, 255, 255, .08); border-radius: 28px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, .5);
 }
-nav button { flex: 1; background: none; border: 0; color: var(--muted); padding: 7px 0 5px; font-size: 11px; font-weight: 600; display: flex; flex-direction: column; align-items: center; gap: 2px; }
-nav button.on { color: var(--acc); }
-nav svg { width: 26px; height: 26px; display: block; }
-.nwrap { position: relative; }
-#navdot { position: absolute; top: 0; right: -3px; width: 8px; height: 8px; border-radius: 50%; background: var(--danger); box-shadow: 0 0 0 2px var(--bg); }
+nav button {
+  flex: 1; display: flex; flex-direction: column; align-items: center; gap: 3px;
+  background: none; border: 0; border-radius: 22px; padding: 8px 0 7px;
+  color: var(--bar-ink); font-size: 12px; font-weight: 650; letter-spacing: .01em;
+  transition: background .15s, color .15s;
+}
+nav button.on { background: var(--acc); color: var(--acc-ink); }
+nav svg { width: 24px; height: 24px; display: block; }
+.nwrap { position: relative; display: block; }
+#navdot { position: absolute; top: -1px; right: -4px; width: 9px; height: 9px; border-radius: 50%; background: var(--danger); box-shadow: 0 0 0 2px var(--bar); }
+nav button.on #navdot { box-shadow: 0 0 0 2px var(--acc); }
 
 /* Basic blocks */
 .card { background: var(--card); border-radius: var(--r); padding: 14px; margin-bottom: 12px; }
@@ -74,7 +84,7 @@ nav svg { width: 26px; height: 26px; display: block; }
 .row:active, .pitem:active { background: var(--card2); }
 .row.ex { padding: 8px 14px 8px 10px; }
 .chev { color: var(--muted); font-size: 22px; line-height: 1; }
-.go { background: var(--acc); color: var(--acc-ink); font-weight: 800; font-size: 14px; padding: 8px 14px; border-radius: 999px; }
+.go { border: 0; background: var(--acc); color: var(--acc-ink); font-weight: 800; font-size: 14px; padding: 8px 14px; border-radius: 999px; }
 
 /* Buttons */
 .btn { display: block; width: 100%; border: 0; border-radius: 14px; padding: 15px; font-weight: 750; font-size: 16px; background: var(--acc); color: var(--acc-ink); margin: 10px 0; text-align: center; }
@@ -224,3 +234,15 @@ textarea.inp { resize: vertical; }
 }
 #toast.show { opacity: 1; transform: translate(-50%, 0); }
 body.has-rest { padding-bottom: calc(var(--nav) + env(safe-area-inset-bottom) + 90px); }
+
+/* History: Monate zum Aufklappen */
+.month { background: var(--card); border-radius: var(--r); margin-bottom: 8px; overflow: hidden; }
+.mhead { display: flex; align-items: center; gap: 12px; width: 100%; background: none; border: 0; padding: 15px 16px; text-align: left; font-size: 17px; font-weight: 700; }
+.mhead:active { background: var(--card2); }
+.mchev { color: var(--muted); font-size: 22px; line-height: 1; width: 12px; transition: transform .2s; }
+.month.open .mchev { transform: rotate(90deg); color: var(--acc); }
+.mcount { color: var(--muted); font-weight: 600; }
+.mbody { border-top: 1px solid var(--line); padding: 4px 0; }
+.mrow { display: flex; align-items: center; gap: 12px; padding: 11px 16px 11px 40px; }
+.mrow + .mrow { border-top: 1px solid var(--line); }
+.mrow:active { background: var(--card2); }

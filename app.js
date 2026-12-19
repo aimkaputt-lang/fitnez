@@ -12,12 +12,23 @@ const clone = o => JSON.parse(JSON.stringify(o));
 
 /* ---------- Speicher ---------- */
 function defaults() {
-  return { workouts: [], plans: [], customExercises: [], active: null, settings: { planId: null, rest: 90 } };
+  return { workouts: [], templates: [], customExercises: [], active: null, settings: { rest: 90 } };
+}
+function normalize(d) {
+  const s = { ...defaults(), ...d, settings: { ...defaults().settings, ...(d.settings || {}) } };
+  // Ältere Versionen hatten Pläne mit Trainingstagen: jeder Tag wird zu einem eigenen Workout.
+  if (!Array.isArray(d.templates) && Array.isArray(d.plans)) {
+    s.templates = d.plans.flatMap(pl => (pl.days || []).filter(x => x.items && x.items.length).map(day => ({
+      id: 't_' + uid(), name: pl.days.length > 1 ? `${pl.name} – ${day.name}` : (pl.name || day.name), items: day.items,
+    })));
+  }
+  delete s.plans; delete s.settings.planId; delete s.app; delete s.version; delete s.exported;
+  return s;
 }
 function load() {
   try {
     const d = JSON.parse(localStorage.getItem(KEY));
-    if (d) return { ...defaults(), ...d, settings: { ...defaults().settings, ...(d.settings || {}) } };
+    if (d) return normalize(d);
   } catch (e) { /* ignore */ }
   return defaults();
 }
@@ -32,9 +43,7 @@ const EXMAP = Object.fromEntries(EXERCISES.map(e => [e.id, e]));
 const allEx = () => [...EXERCISES, ...S.customExercises];
 const getEx = id => EXMAP[id] || S.customExercises.find(e => e.id === id) ||
   { id, name: 'Unbekannte Übung', cat: '', equip: '', p: [], s: [], steps: [], tips: [], errors: [] };
-const allPlans = () => [...PLANS, ...S.plans];
-const getPlan = id => allPlans().find(p => p.id === id);
-const activePlan = () => getPlan(S.settings.planId) || allPlans()[0] || null;
+const getTpl = id => S.templates.find(t => t.id === id);
 const muscleNames = arr => arr.map(m => MUSCLES[m] || m).join(', ');
 
 const fmtDate = (t, o = { weekday: 'short', day: 'numeric', month: 'short' }) => new Date(t).toLocaleDateString('de-DE', o);
@@ -89,14 +98,6 @@ function bestWeight(exId) {
     for (const s of en.sets) if (s.w > 0 && (best === null || s.w > best)) best = s.w;
   return best;
 }
-function nextDayIdx(p) {
-  for (let i = S.workouts.length - 1; i >= 0; i--) {
-    const w = S.workouts[i];
-    if (w.planId === p.id && w.day != null) return (w.day + 1) % p.days.length;
-  }
-  return 0;
-}
-
 /* ---------- Körper-Grafik ---------- */
 const SIL = [
   ['circle', 'cx="50" cy="15" r="10"'], ['rect', 'x="45" y="23" width="10" height="10"'],
@@ -169,15 +170,15 @@ function chartSVG(points, unit) {
 }
 
 /* ---------- Navigation ---------- */
-let tab = 'train';
+let tab = 'home';
 let stack = [];
 const cur = () => stack[stack.length - 1];
 function go(v) { stack.push(v); render(); window.scrollTo(0, 0); }
 function back() { stack.pop(); render(); window.scrollTo(0, 0); }
 function setTab(t) { tab = t; stack = []; render(); window.scrollTo(0, 0); }
 
-const ROOTS = { train: vTrain, plans: vPlans, exercises: vExercises, history: vHistory };
-const VIEWS = { exercise: vExercise, plan: vPlan, planEdit: vPlanEdit, workout: vWorkout };
+const ROOTS = { home: vHome, history: vHistory, exercises: vExercises };
+const VIEWS = { exercise: vExercise, tplEdit: vTplEdit, workout: vWorkout };
 
 function render(keepScroll) {
   const y = window.scrollY;
@@ -192,35 +193,28 @@ function render(keepScroll) {
   renderRest();
 }
 
-/* ---------- Ansicht: Training ---------- */
-function vTrain() {
+/* ---------- Ansicht: Home ---------- */
+function vHome() {
   if (S.active) return vActive();
-  const plan = activePlan();
   let h = `<div class="stats">
     <div class="stat"><b>${weekCount()}</b><span>Diese Woche</span></div>
     <div class="stat"><b>${streakWeeks()}</b><span>Wochen in Folge</span></div>
     <div class="stat"><b>${S.workouts.length}</b><span>Gesamt</span></div></div>`;
-  if (plan) {
-  const next = nextDayIdx(plan);
-  h += `<div class="sec-row"><h2 class="sec">${esc(plan.name)}</h2><button class="link" data-a="tab" data-t="plans">Plan wechseln</button></div>`;
-  h += plan.days.map((d, i) => `<div class="row" data-a="startDay" data-plan="${plan.id}" data-day="${i}">
-      <div class="grow"><div class="rt">${esc(d.name)} ${i === next ? '<span class="badge">Als Nächstes</span>' : ''}</div>
-      <div class="rs">${d.items.length} Übungen · ${esc(d.items.map(it => getEx(it.ex).name).join(', '))}</div></div>
-      <span class="go">Start</span></div>`).join('');
-  } else {
-    h += `<div class="card hint-card"><b>Noch kein Trainingsplan</b><br>Erstelle deinen eigenen Plan mit Trainingstagen und Übungen. Danach kannst du jeden Tag hier mit einem Tipp starten.</div>
-      <button class="btn ghost" data-a="newPlan">+ Eigenen Plan erstellen</button>`;
-  }
-  h += `<button class="btn" data-a="startEmpty">+ Freies Training starten</button>`;
+  h += `<h2 class="sec">Meine Workouts</h2>`;
+  h += S.templates.length ? S.templates.map(t => `<div class="row" data-a="editTpl" data-id="${t.id}">
+      <div class="grow"><div class="rt">${esc(t.name)}</div>
+      <div class="rs">${t.items.length} Übungen · ${esc(t.items.map(it => getEx(it.ex).name).join(', '))}</div></div>
+      <button class="go" data-a="startTpl" data-id="${t.id}">Start</button></div>`).join('')
+    : `<div class="empty">Noch keine Workouts.<br>Erstelle dein erstes Workout mit deinen Übungen, Sätzen und Wiederholungen.</div>`;
+  h += `<button class="btn" data-a="newTpl">+ Workout erstellen</button>
+    <button class="btn ghost" data-a="startEmpty">Freies Training starten</button>`;
   const last = S.workouts[S.workouts.length - 1];
   if (last) {
     h += `<h2 class="sec">Letztes Training</h2>
       <div class="row" data-a="openWorkoutTab" data-id="${last.id}"><div class="grow"><div class="rt">${esc(last.name)}</div>
       <div class="rs">${fmtDate(last.start, { weekday: 'long', day: 'numeric', month: 'long' })} · ${fmtDur(last.end - last.start)} · ${fmtVol(volume(last))}</div></div><span class="chev">›</span></div>`;
-  } else {
-    h += `<div class="card hint-card"><b>Willkommen bei FitLog!</b><br>Starte ein Training aus deinem Plan oder ein freies Training. Unter „Übungen“ findest du zu jeder Übung eine Anleitung und die trainierten Muskeln.</div>`;
   }
-  return { title: 'Training', html: h };
+  return { title: 'Home', html: h };
 }
 
 function placeholder(en, si, last) {
@@ -281,13 +275,13 @@ function vActive() {
   return { title: 'Training läuft', html: h };
 }
 
-function startWorkout({ name, planId = null, day = null, items = [] }) {
+function startWorkout({ name, tplId = null, items = [] }) {
   if (S.active && !confirm('Es läuft bereits ein Training. Verwerfen und neu starten?')) return;
   S.active = {
-    name, planId, day, start: Date.now(),
+    name, tplId, start: Date.now(),
     entries: items.map(it => ({ ex: it.ex, target: it.reps || '', sets: Array.from({ length: it.sets || 3 }, () => ({ w: '', r: '', done: false })) })),
   };
-  save(); tab = 'train'; stack = []; render(); window.scrollTo(0, 0);
+  save(); tab = 'home'; stack = []; render(); window.scrollTo(0, 0);
 }
 function addEntry(exId) {
   const last = lastPerf(exId);
@@ -320,60 +314,27 @@ function finishWorkout() {
     const mx = Math.max(...en.sets.map(s => s.w)), prev = bestWeight(en.ex);
     return mx > 0 && prev !== null && mx > prev;
   }).map(en => en.ex);
-  const rec = { id: uid(), name: w.name, planId: w.planId, day: w.day, start: w.start, end: Date.now(), entries, prs };
+  const rec = { id: uid(), name: w.name, tplId: w.tplId || null, start: w.start, end: Date.now(), entries, prs };
   S.workouts.push(rec); S.active = null; stopRest(); save();
   tab = 'history'; stack = [{ v: 'workout', id: rec.id, fresh: true }]; render(); window.scrollTo(0, 0);
 }
 
-/* ---------- Ansicht: Pläne ---------- */
-function vPlans() {
-  const card = p => `<div class="row" data-a="openPlan" data-id="${p.id}">
-      <div class="grow"><div class="rt">${esc(p.name)} ${p.id === activePlan()?.id ? '<span class="badge">Aktiv</span>' : ''}</div>
-      <div class="rs">${p.days.length} Trainingstage${p.desc ? ' · ' + esc(p.desc) : ''}</div></div><span class="chev">›</span></div>`;
-  let h = PLANS.length ? `<h2 class="sec">Vorlagen</h2>` + PLANS.map(card).join('') + `<h2 class="sec">Eigene Pläne</h2>` : '';
-  h += S.plans.length ? S.plans.map(card).join('') : `<div class="empty">Noch keine Pläne. Erstelle deinen ersten eigenen Trainingsplan.</div>`;
-  h += `<button class="btn" data-a="newPlan">+ Eigenen Plan erstellen</button>`;
-  return { title: 'Trainingspläne', html: h };
-}
-function vPlan(t) {
-  const p = getPlan(t.id);
-  if (!p) return { title: 'Plan', html: '<div class="empty">Plan nicht gefunden.</div>' };
-  let h = p.desc ? `<p class="lead">${esc(p.desc)}</p>` : '';
-  h += p.id === activePlan()?.id
-    ? `<div class="activebox">✓ Das ist dein aktiver Plan</div>`
-    : `<button class="btn" data-a="setPlan" data-id="${p.id}">Als aktiven Plan festlegen</button>`;
-  p.days.forEach((d, i) => {
-    h += `<div class="card"><div class="dayhead"><div class="rt">${esc(d.name)}</div>
-      <button class="btn sm" data-a="startDay" data-plan="${p.id}" data-day="${i}">Starten</button></div>
-      ${d.items.map(it => { const ex = getEx(it.ex); return `<div class="pitem" data-a="openEx" data-id="${ex.id}">
-        ${miniBody(ex)}<div class="grow"><div>${esc(ex.name)}</div><div class="rs">${esc(muscleNames(ex.p))}</div></div>
-        <span class="sr">${it.sets} × ${esc(it.reps)}</span></div>`; }).join('') || '<div class="hint">Keine Übungen.</div>'}
-    </div>`;
-  });
-  if (p.preset) h += `<button class="btn ghost" data-a="copyPlan" data-id="${p.id}">Kopieren & anpassen</button>`;
-  else h += `<button class="btn ghost" data-a="editPlan" data-id="${p.id}">Plan bearbeiten</button>
-    <button class="btn ghost" data-a="copyPlan" data-id="${p.id}">Plan duplizieren</button>
-    <button class="btn text danger" data-a="deletePlan" data-id="${p.id}">Plan löschen</button>`;
-  return { title: p.name, html: h };
-}
-function vPlanEdit(t) {
+/* ---------- Ansicht: Workout erstellen / bearbeiten ---------- */
+function vTplEdit(t) {
   const d = t.draft;
-  let h = `<label class="field"><span>Name des Plans</span><input class="inp" data-i="pName" value="${esc(d.name)}" placeholder="z. B. Mein 3er-Split"></label>
-    <label class="field"><span>Beschreibung (optional)</span><input class="inp" data-i="pDesc" value="${esc(d.desc || '')}" placeholder="z. B. Mo / Mi / Fr"></label>`;
-  d.days.forEach((day, di) => {
-    h += `<div class="card"><div class="dayhead"><input class="inp" data-i="dName" data-d="${di}" value="${esc(day.name)}" placeholder="Name des Tages">
-      <button class="icon" data-a="delDay" data-d="${di}" aria-label="Tag löschen">🗑</button></div>
-      ${day.items.length ? '<div class="item head"><span class="grow">Übung</span><span>Sätze</span><span></span><span>Wdh.</span><span></span></div>' : ''}
-      ${day.items.map((it, ii) => `<div class="item"><span class="grow">${esc(getEx(it.ex).name)}</span>
-        <input class="num sm" inputmode="numeric" value="${esc(it.sets)}" data-i="itSets" data-d="${di}" data-k="${ii}">
+  let h = `<label class="field"><span>Name des Workouts</span><input class="inp" data-i="tName" value="${esc(d.name)}" placeholder="z. B. Push, Beine, Oberkörper"></label>
+    <div class="card">
+      ${d.items.length ? '<div class="item head"><span class="grow">Übung</span><span>Sätze</span><span></span><span>Wdh.</span><span></span></div>' : ''}
+      ${d.items.map((it, k) => `<div class="item"><span class="grow" data-a="openEx" data-id="${it.ex}">${esc(getEx(it.ex).name)}</span>
+        <input class="num sm" inputmode="numeric" value="${esc(it.sets)}" data-i="itSets" data-k="${k}">
         <span class="xsep">×</span>
-        <input class="num sm" value="${esc(it.reps)}" data-i="itReps" data-d="${di}" data-k="${ii}" placeholder="8-12">
-        <button class="x" data-a="delItem" data-d="${di}" data-k="${ii}" aria-label="Entfernen">×</button></div>`).join('') || '<div class="hint">Noch keine Übungen an diesem Tag.</div>'}
-      <button class="btn sm ghost" data-a="addItem" data-d="${di}">+ Übung</button></div>`;
-  });
-  h += `<button class="btn ghost" data-a="addDay">+ Trainingstag hinzufügen</button>
-    <button class="btn" data-a="savePlan">Plan speichern</button>`;
-  return { title: d.id ? 'Plan bearbeiten' : 'Neuer Plan', html: h };
+        <input class="num sm" value="${esc(it.reps)}" data-i="itReps" data-k="${k}" placeholder="8-12">
+        <button class="x" data-a="delItem" data-k="${k}" aria-label="Entfernen">×</button></div>`).join('') || '<div class="hint">Noch keine Übungen. Füge deine erste Übung hinzu.</div>'}
+      <button class="btn sm ghost" data-a="addItem">+ Übung hinzufügen</button>
+    </div>
+    <button class="btn" data-a="saveTpl">Workout speichern</button>`;
+  if (d.id) h += `<button class="btn text danger" data-a="deleteTpl" data-id="${d.id}">Workout löschen</button>`;
+  return { title: d.id ? 'Workout bearbeiten' : 'Neues Workout', html: h };
 }
 
 /* ---------- Ansicht: Übungen ---------- */
@@ -434,22 +395,32 @@ function vExercise(t) {
   return { title: ex.name, html: h };
 }
 
-/* ---------- Ansicht: Verlauf ---------- */
+/* ---------- Ansicht: History ---------- */
+const openMonths = new Set();
 function vHistory() {
   const tot = S.workouts.reduce((a, w) => a + volume(w), 0);
   let h = `<div class="stats">
-    <div class="stat"><b>${S.workouts.length}</b><span>Trainings</span></div>
+    <div class="stat"><b>${S.workouts.length}</b><span>Workouts</span></div>
     <div class="stat"><b>${weekCount()}</b><span>Diese Woche</span></div>
     <div class="stat"><b>${fmtVol(tot)}</b><span>Bewegtes Gewicht</span></div></div>`;
-  if (!S.workouts.length) h += `<div class="empty">Noch keine Trainings gespeichert.<br>Starte dein erstes Training im Tab „Training“.</div>`;
-  let month = '';
-  for (const w of [...S.workouts].reverse()) {
-    const m = fmtDate(w.start, { month: 'long', year: 'numeric' });
-    if (m !== month) { month = m; h += `<div class="grp">${m}</div>`; }
-    h += `<div class="row" data-a="openWorkout" data-id="${w.id}">
-      <div class="datebox"><b>${new Date(w.start).getDate()}</b><span>${fmtDate(w.start, { weekday: 'short' })}</span></div>
-      <div class="grow"><div class="rt">${esc(w.name)}${w.prs && w.prs.length ? ' 🏆' : ''}</div>
-      <div class="rs">${fmtDur(w.end - w.start)} · ${w.entries.length} Übungen · ${fmtVol(volume(w))}</div></div><span class="chev">›</span></div>`;
+  if (!S.workouts.length) h += `<div class="empty">Noch keine Workouts gespeichert.<br>Starte dein erstes Workout auf „Home“.</div>`;
+  const groups = [];
+  for (const w of [...S.workouts].sort((a, b) => b.start - a.start)) {
+    const d = new Date(w.start), key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+    let g = groups[groups.length - 1];
+    if (!g || g.key !== key) { g = { key, label: fmtDate(w.start, { month: 'long', year: 'numeric' }), items: [] }; groups.push(g); }
+    g.items.push(w);
+  }
+  for (const g of groups) {
+    const open = openMonths.has(g.key);
+    h += `<div class="month ${open ? 'open' : ''}">
+      <button class="mhead" data-a="toggleMonth" data-m="${g.key}" aria-expanded="${open}">
+        <span class="mchev">›</span><span class="grow">${g.label} <span class="mcount">(${g.items.length})</span></span></button>
+      ${open ? `<div class="mbody">${g.items.map(w => `<div class="mrow" data-a="openWorkout" data-id="${w.id}">
+        <div class="grow"><div class="rt">${esc(w.name)}${w.prs && w.prs.length ? ' 🏆' : ''}</div>
+        <div class="rs">${fmtDate(w.start, { weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric' })}</div></div>
+        <span class="chev">›</span></div>`).join('')}</div>` : ''}
+    </div>`;
   }
   h += `<h2 class="sec">Einstellungen & Daten</h2><div class="card">
     <label class="field"><span>Standard-Pausenzeit nach einem Satz</span>
@@ -458,7 +429,7 @@ function vHistory() {
     <button class="btn ghost" data-a="exportData">Backup exportieren</button>
     <button class="btn ghost" data-a="importData">Backup importieren</button>
     <button class="btn text danger" data-a="wipe">Alle Daten löschen</button></div>`;
-  return { title: 'Verlauf', html: h };
+  return { title: 'History', html: h };
 }
 function vWorkout(t) {
   const w = S.workouts.find(x => x.id === t.id);
@@ -579,8 +550,7 @@ function importFile(file) {
       const d = JSON.parse(r.result);
       if (!d || !Array.isArray(d.workouts)) throw new Error('format');
       if (!confirm(`Backup mit ${d.workouts.length} Trainings laden? Die aktuellen Daten auf diesem Gerät werden ersetzt.`)) return;
-      delete d.app; delete d.version; delete d.exported;
-      S = { ...defaults(), ...d, settings: { ...defaults().settings, ...(d.settings || {}) } };
+      S = normalize(d);
       save(); tab = 'history'; stack = []; render(); toast('Backup geladen ✓');
     } catch (e) { alert('Diese Datei ist kein gültiges FitLog-Backup.'); }
   };
@@ -592,15 +562,15 @@ const A = {
   tab: el => setTab(el.dataset.t),
   back: () => back(),
   openEx: el => go({ v: 'exercise', id: el.dataset.id }),
-  openPlan: el => go({ v: 'plan', id: el.dataset.id }),
   openWorkout: el => go({ v: 'workout', id: el.dataset.id }),
   openWorkoutTab: el => { tab = 'history'; stack = []; go({ v: 'workout', id: el.dataset.id }); },
 
   startEmpty: () => startWorkout({ name: 'Freies Training' }),
-  startDay: el => {
-    const p = getPlan(el.dataset.plan), di = +el.dataset.day, d = p.days[di];
-    if (!d.items.length) return toast('Dieser Tag hat noch keine Übungen.');
-    startWorkout({ name: d.name, planId: p.id, day: di, items: d.items });
+  startTpl: el => {
+    const t = getTpl(el.dataset.id);
+    if (!t) return;
+    if (!t.items.length) return toast('Dieses Workout hat noch keine Übungen.');
+    startWorkout({ name: t.name, tplId: t.id, items: t.items });
   },
   addSet: el => {
     const en = S.active.entries[+el.dataset.e];
@@ -649,43 +619,27 @@ const A = {
   restAdd: el => { if (rest) { rest.end = Math.max(Date.now(), rest.end) + (+el.dataset.d) * 1000; rest.done = false; renderRest(); } },
   restStop: () => stopRest(),
 
-  setPlan: el => { S.settings.planId = el.dataset.id; save(); render(true); toast('Aktiver Plan geändert ✓'); },
-  newPlan: () => go({ v: 'planEdit', draft: { id: null, name: '', desc: '', days: [{ name: 'Tag 1', items: [] }] } }),
-  copyPlan: el => {
-    const p = clone(getPlan(el.dataset.id));
-    go({ v: 'planEdit', draft: { id: null, name: `${p.name} (Kopie)`, desc: p.desc || '', days: p.days } });
+  newTpl: () => go({ v: 'tplEdit', draft: { id: null, name: '', items: [] } }),
+  editTpl: el => { const t = getTpl(el.dataset.id); if (t) go({ v: 'tplEdit', draft: clone(t) }); },
+  deleteTpl: el => {
+    if (!confirm('Dieses Workout löschen? Deine gespeicherten Trainings in der History bleiben erhalten.')) return;
+    S.templates = S.templates.filter(t => t.id !== el.dataset.id); save();
+    tab = 'home'; stack = []; render(); toast('Workout gelöscht');
   },
-  editPlan: el => go({ v: 'planEdit', draft: clone(getPlan(el.dataset.id)) }),
-  deletePlan: el => {
-    if (!confirm('Diesen Plan wirklich löschen? Deine gespeicherten Trainings bleiben erhalten.')) return;
-    S.plans = S.plans.filter(p => p.id !== el.dataset.id);
-    if (S.settings.planId === el.dataset.id) S.settings.planId = S.plans[0]?.id || null;
-    save(); stack = []; render();
-  },
-  addDay: () => { const d = cur().draft; d.days.push({ name: `Tag ${d.days.length + 1}`, items: [] }); render(true); },
-  delDay: el => {
-    const d = cur().draft;
-    if (d.days[+el.dataset.d].items.length && !confirm('Diesen Trainingstag entfernen?')) return;
-    d.days.splice(+el.dataset.d, 1); render(true);
-  },
-  addItem: el => {
-    const day = cur().draft.days[+el.dataset.d];
-    pickExercise(id => { day.items.push({ ex: id, sets: 3, reps: '8-12' }); render(true); });
-  },
-  delItem: el => { cur().draft.days[+el.dataset.d].items.splice(+el.dataset.k, 1); render(true); },
-  savePlan: () => {
+  addItem: () => { const d = cur().draft; pickExercise(id => { d.items.push({ ex: id, sets: 3, reps: '8-12' }); render(true); }); },
+  delItem: el => { cur().draft.items.splice(+el.dataset.k, 1); render(true); },
+  saveTpl: () => {
     const d = cur().draft;
     d.name = d.name.trim();
-    if (!d.name) { toast('Bitte gib dem Plan einen Namen.'); $('[data-i="pName"]')?.focus(); return; }
-    d.days = d.days.filter(x => x.items.length || x.name.trim());
-    if (!d.days.length) { toast('Füge mindestens einen Trainingstag hinzu.'); return; }
-    d.days.forEach(x => x.items.forEach(it => { it.sets = Math.max(1, parseInt(it.sets) || 3); }));
-    if (d.id) S.plans = S.plans.map(p => p.id === d.id ? d : p);
-    else { d.id = 'u_' + uid(); S.plans.push(d); }
-    if (!getPlan(S.settings.planId)) S.settings.planId = d.id;
-    save(); toast('Plan gespeichert ✓');
-    stack = [{ v: 'plan', id: d.id }]; render(); window.scrollTo(0, 0);
+    if (!d.name) { toast('Bitte gib dem Workout einen Namen.'); $('[data-i="tName"]')?.focus(); return; }
+    if (!d.items.length) { toast('Füge mindestens eine Übung hinzu.'); return; }
+    d.items.forEach(it => { it.sets = Math.max(1, parseInt(it.sets) || 3); });
+    if (d.id) S.templates = S.templates.map(t => t.id === d.id ? d : t);
+    else { d.id = 't_' + uid(); S.templates.push(d); }
+    save(); toast('Workout gespeichert ✓');
+    tab = 'home'; stack = []; render(); window.scrollTo(0, 0);
   },
+  toggleMonth: el => { const m = el.dataset.m; if (openMonths.has(m)) openMonths.delete(m); else openMonths.add(m); render(true); },
 
   exCat: el => { exCat = el.dataset.c; render(true); },
   pickCat: el => {
@@ -720,7 +674,7 @@ const A = {
 
   repeatWorkout: el => {
     const w = S.workouts.find(x => x.id === el.dataset.id);
-    startWorkout({ name: w.name, planId: w.planId, day: w.day, items: w.entries.map(en => ({ ex: en.ex, sets: en.sets.length })) });
+    startWorkout({ name: w.name, tplId: w.tplId || null, items: w.entries.map(en => ({ ex: en.ex, sets: en.sets.length })) });
   },
   deleteWorkout: el => {
     if (!confirm('Dieses Training endgültig löschen?')) return;
@@ -731,7 +685,7 @@ const A = {
   wipe: () => {
     if (!confirm('Wirklich ALLE Daten löschen (Trainings, eigene Pläne und Übungen)? Das kann nicht rückgängig gemacht werden.')) return;
     if (!confirm('Bist du sicher? Erstelle vorher am besten ein Backup.')) return;
-    S = defaults(); save(); stopRest(); setTab('train'); toast('Alle Daten gelöscht');
+    S = defaults(); save(); stopRest(); setTab('home'); toast('Alle Daten gelöscht');
   },
 };
 
@@ -741,11 +695,9 @@ const I = {
   setR: el => { const ei = +el.dataset.e; S.active.entries[ei].sets[+el.dataset.s].r = el.value; save(); refreshPlaceholders(ei); },
   exSearch: el => { exQ = el.value; $('#exlist').innerHTML = exListHTML(exQ, exCat, 'openEx'); },
   pickSearch: el => { pickQ = el.value; $('#picklist').innerHTML = exListHTML(pickQ, pickCat, 'pick'); },
-  pName: el => { cur().draft.name = el.value; },
-  pDesc: el => { cur().draft.desc = el.value; },
-  dName: el => { cur().draft.days[+el.dataset.d].name = el.value; },
-  itSets: el => { cur().draft.days[+el.dataset.d].items[+el.dataset.k].sets = el.value; },
-  itReps: el => { cur().draft.days[+el.dataset.d].items[+el.dataset.k].reps = el.value; },
+  tName: el => { cur().draft.name = el.value; },
+  itSets: el => { cur().draft.items[+el.dataset.k].sets = el.value; },
+  itReps: el => { cur().draft.items[+el.dataset.k].reps = el.value; },
   setRest: el => { S.settings.rest = +el.value; save(); toast('Gespeichert ✓'); },
 };
 
