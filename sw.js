@@ -1,13 +1,20 @@
 /* FitLog Service Worker – macht die App offline nutzbar.
-   Bei Änderungen an der App die Versionsnummer erhöhen. */
-const CACHE = 'fitlog-v3';
+   Online wird immer die neueste Version von GitHub geladen,
+   offline (oder bei sehr schlechtem Empfang) die zuletzt gespeicherte. */
+const CACHE = 'fitlog-v4';
 const ASSETS = [
   './', './index.html', './styles.css', './app.js', './data.js', './manifest.webmanifest',
   './icons/apple-touch-icon.png', './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-512.png',
 ];
+const TIMEOUT = 4000; // ms, danach wird die gespeicherte Version genommen
 
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS)).then(() => self.skipWaiting()));
+  // cache: 'reload' umgeht den Browser-Cache, damit wirklich die neuen Dateien gespeichert werden
+  e.waitUntil(
+    caches.open(CACHE)
+      .then(c => c.addAll(ASSETS.map(u => new Request(u, { cache: 'reload' }))))
+      .then(() => self.skipWaiting())
+  );
 });
 
 self.addEventListener('activate', e => {
@@ -18,18 +25,22 @@ self.addEventListener('activate', e => {
   );
 });
 
-// Stale-while-revalidate: sofort aus dem Cache antworten, im Hintergrund aktualisieren.
+// Netzwerk zuerst (ohne Browser-Cache), bei Fehler oder Zeitüberschreitung aus dem Offline-Speicher.
 self.addEventListener('fetch', e => {
   const req = e.request;
   if (req.method !== 'GET' || new URL(req.url).origin !== location.origin) return;
-  e.respondWith(
-    caches.open(CACHE).then(async cache => {
-      const cached = await cache.match(req, { ignoreSearch: true });
-      const network = fetch(req).then(res => {
-        if (res && res.ok) cache.put(req, res.clone());
-        return res;
-      }).catch(() => cached);
-      return cached || network;
-    })
-  );
+  e.respondWith((async () => {
+    const cache = await caches.open(CACHE);
+    const network = fetch(req, { cache: 'no-cache' }).then(res => {
+      if (res && res.ok) cache.put(req, res.clone());
+      return res;
+    });
+    const timeout = new Promise(resolve => setTimeout(resolve, TIMEOUT));
+    try {
+      const res = await Promise.race([network, timeout]);
+      if (res) return res;
+    } catch (err) { /* offline */ }
+    const cached = await cache.match(req, { ignoreSearch: true });
+    return cached || network;
+  })());
 });
