@@ -40,4 +40,4 @@ Ab jetzt startet FitLog wie eine App über das Symbol auf dem Home-Bildschirm.
 
 ## App später ändern
 
-Geänderte Dateien einfach erneut auf GitHub hochladen. Damit iPhones die neue Version sicher laden, in `sw.js` die Zeile `const CACHE = 'fitlog-v8';` hochzählen (z. B. auf `fitlog-v9`). Die App lädt die neue Version automatisch, sobald sie online geöffnet wird.
+Geänderte Dateien einfach erneut auf GitHub hochladen. Damit iPhones die neue Version sicher laden, in `sw.js` die Zeile `const CACHE = 'fitlog-v10';` hochzählen (z. B. auf `fitlog-v11`). Die App lädt die neue Version automatisch, sobald sie online geöffnet wird.

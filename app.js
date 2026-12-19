@@ -14,6 +14,12 @@ const clone = o => JSON.parse(JSON.stringify(o));
 function defaults() {
   return { workouts: [], templates: [], customExercises: [], active: null, settings: { rest: 90 } };
 }
+// Workout-Übung: { ex, sets: [{ w, r }, …] }. Ältere Versionen hatten { ex, sets: 3, reps: '8-12' }.
+function migrateItem(it) {
+  if (Array.isArray(it.sets)) return it;
+  const n = Math.max(1, parseInt(it.sets) || 3), r = parseInt(it.reps);
+  return { ex: it.ex, sets: Array.from({ length: n }, () => ({ w: '', r: isNaN(r) ? '' : r })) };
+}
 function normalize(d) {
   const s = { ...defaults(), ...d, settings: { ...defaults().settings, ...(d.settings || {}) } };
   // Ältere Versionen hatten Pläne mit Trainingstagen: jeder Tag wird zu einem eigenen Workout.
@@ -22,6 +28,7 @@ function normalize(d) {
       id: 't_' + uid(), name: pl.days.length > 1 ? `${pl.name} – ${day.name}` : (pl.name || day.name), items: day.items,
     })));
   }
+  s.templates = (s.templates || []).map(t => ({ ...t, items: (t.items || []).map(migrateItem) }));
   delete s.plans; delete s.settings.planId; delete s.app; delete s.version; delete s.exported;
   return s;
 }
@@ -222,11 +229,14 @@ function vHome() {
 }
 
 function placeholder(en, si, last) {
-  let w = '', r = '';
-  for (let k = si - 1; k >= 0; k--) { const v = en.sets[k].w; if (v !== '' && v != null) { w = v; break; } }
+  const own = en.sets[si] || {};
+  let w = own.tw != null && own.tw !== '' ? fmtNum(num(own.tw)) : '';
+  let r = own.tr != null && own.tr !== '' ? own.tr : '';
+  if (w === '') for (let k = si - 1; k >= 0; k--) { const v = en.sets[k].w; if (v !== '' && v != null) { w = v; break; } }
   if (w === '' && last) { const ls = last.sets[si] || last.sets[last.sets.length - 1]; if (ls && ls.w) w = fmtNum(ls.w); }
   const t = parseInt(en.target);
-  if (!isNaN(t)) r = t;
+  if (r !== '') { /* Vorgabe aus dem Workout */ }
+  else if (!isNaN(t)) r = t;
   else {
     for (let k = si - 1; k >= 0; k--) { const v = en.sets[k].r; if (v !== '' && v != null) { r = v; break; } }
     if (r === '' && last) { const ls = last.sets[si] || last.sets[last.sets.length - 1]; if (ls) r = ls.r; }
@@ -283,17 +293,32 @@ function startWorkout({ name, tplId = null, items = [] }) {
   if (S.active && !confirm('Es läuft bereits ein Training. Verwerfen und neu starten?')) return;
   S.active = {
     name, tplId, start: Date.now(),
-    entries: items.map(it => ({ ex: it.ex, target: it.reps || '', sets: Array.from({ length: it.sets || 3 }, () => ({ w: '', r: '', done: false })) })),
+    entries: items.map(it => ({
+      ex: it.ex, target: it.reps || '',
+      sets: Array.isArray(it.sets)
+        ? it.sets.map(s => ({ w: '', r: '', tw: s.w ?? '', tr: s.r ?? '', done: false }))
+        : Array.from({ length: it.sets || 3 }, () => ({ w: '', r: '', done: false })),
+    })),
   };
   save(); tab = 'home'; stack = []; render(); window.scrollTo(0, 0);
 }
-function addEntry(exId) {
-  const last = lastPerf(exId);
-  const n = last ? Math.min(last.sets.length, 6) : 3;
-  S.active.entries.push({ ex: exId, target: '', sets: Array.from({ length: n }, () => ({ w: '', r: '', done: false })) });
+function addEntries(ids) {
+  const first = S.active.entries.length;
+  for (const exId of ids) {
+    const last = lastPerf(exId);
+    const n = last ? Math.min(last.sets.length, 6) : 3;
+    S.active.entries.push({ ex: exId, target: '', sets: Array.from({ length: n }, () => ({ w: '', r: '', done: false })) });
+  }
   save(); render(true);
-  setTimeout(() => $(`#en-${S.active.entries.length - 1}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 50);
+  setTimeout(() => $(`#en-${first}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 50);
 }
+// Vorschlag für neue Übungen im Workout: Sätze vom letzten Mal, sonst 3 leere Sätze
+function defaultSets(exId) {
+  const last = lastPerf(exId);
+  if (last) return last.sets.slice(0, 6).map(s => ({ w: s.w || '', r: s.r || '' }));
+  return Array.from({ length: 3 }, () => ({ w: '', r: '' }));
+}
+const typeLabel = e => (e.t || []).map(k => TYPES[k]).join(' / ') || e.equip || CATS[e.cat] || '';
 function refreshPlaceholders(ei) {
   const en = S.active.entries[ei], last = lastPerf(en.ex);
   document.querySelectorAll(`#en-${ei} .set:not(.head)`).forEach((row, si) => {
@@ -324,18 +349,29 @@ function finishWorkout() {
 }
 
 /* ---------- Ansicht: Workout erstellen / bearbeiten ---------- */
+function tplExHTML(it, k) {
+  const ex = getEx(it.ex);
+  return `<div class="tex" id="tex-${k}">
+    <div class="texhead"><span class="texname" data-a="openEx" data-id="${ex.id}">${esc(ex.name)}</span>
+      <span class="textype">${esc(typeLabel(ex))}</span>
+      <button class="x" data-a="delItem" data-k="${k}" aria-label="Übung entfernen">×</button></div>
+    <div class="texcard">
+      <div class="teximg">${tileBody(ex)}</div>
+      <div class="texsets">
+        <div class="tset head"><span></span><span>kg</span><span>${ex.unit === 'sek' ? 'Sek.' : 'Wdh.'}</span></div>
+        ${it.sets.map((s, si) => `<div class="tset"><span class="sn">${si + 1}</span>
+          <input class="num sm" inputmode="decimal" placeholder="–" value="${esc(s.w)}" data-i="tsW" data-k="${k}" data-s="${si}">
+          <input class="num sm" inputmode="numeric" placeholder="–" value="${esc(s.r)}" data-i="tsR" data-k="${k}" data-s="${si}"></div>`).join('')}
+        <div class="tsbtns"><button class="tsbtn" data-a="tsDel" data-k="${k}" ${it.sets.length <= 1 ? 'disabled' : ''} aria-label="Satz entfernen">−</button>
+          <button class="tsbtn grow" data-a="tsAdd" data-k="${k}">+ Satz</button></div>
+      </div>
+    </div></div>`;
+}
 function vTplEdit(t) {
   const d = t.draft;
-  let h = `<label class="field"><span>Name des Workouts</span><input class="inp" data-i="tName" value="${esc(d.name)}" placeholder="z. B. Push, Beine, Oberkörper"></label>
-    <div class="card">
-      ${d.items.length ? '<div class="item head"><span class="grow">Übung</span><span>Sätze</span><span></span><span>Wdh.</span><span></span></div>' : ''}
-      ${d.items.map((it, k) => `<div class="item"><span class="grow" data-a="openEx" data-id="${it.ex}">${esc(getEx(it.ex).name)}</span>
-        <input class="num sm" inputmode="numeric" value="${esc(it.sets)}" data-i="itSets" data-k="${k}">
-        <span class="xsep">×</span>
-        <input class="num sm" value="${esc(it.reps)}" data-i="itReps" data-k="${k}" placeholder="8-12">
-        <button class="x" data-a="delItem" data-k="${k}" aria-label="Entfernen">×</button></div>`).join('') || '<div class="hint">Noch keine Übungen. Füge deine erste Übung hinzu.</div>'}
-      <button class="btn sm ghost" data-a="addItem">+ Übung hinzufügen</button>
-    </div>
+  let h = `<label class="field"><span>Workoutname</span><input class="inp" data-i="tName" value="${esc(d.name)}" placeholder="z. B. Push, Beine, Oberkörper"></label>`;
+  h += d.items.length ? d.items.map(tplExHTML).join('') : `<div class="empty">Noch keine Übungen.<br>Tippe auf + um Übungen hinzuzufügen.</div>`;
+  h += `<div class="addrow"><button class="addpill" data-a="addItems" aria-label="Übungen hinzufügen">+</button></div>
     <button class="btn" data-a="saveTpl">Workout speichern</button>`;
   if (d.id) h += `<button class="btn text danger" data-a="deleteTpl" data-id="${d.id}">Workout löschen</button>`;
   return { title: d.id ? 'Workout bearbeiten' : 'Neues Workout', html: h };
@@ -483,13 +519,14 @@ function lockScroll() { if (scrollLocks++ === 0) document.documentElement.classL
 function unlockScroll() { if (scrollLocks > 0 && --scrollLocks === 0) document.documentElement.classList.remove('noscroll'); }
 document.addEventListener('touchmove', e => {
   if (!scrollLocks) return;
-  const sc = e.target.closest && e.target.closest('.dd-list, .sheet');
+  const sc = e.target.closest && e.target.closest('.dd-list, .mplist, .sheet');
   if (sc && !ddDrag && sc.scrollHeight > sc.clientHeight + 1) return; // Menü selbst darf scrollen
   e.preventDefault();
 }, { passive: false });
 
 let sheetOpen = false;
-function openSheet(html) {
+function openSheet(html, variant = '') {
+  $('#sheetBody').className = 'sheet' + (variant ? ' ' + variant : '');
   $('#sheetBody').innerHTML = html;
   $('#sheet').hidden = false;
   if (!sheetOpen) { sheetOpen = true; lockScroll(); }
@@ -512,7 +549,7 @@ function openDropdown(anchor, opts) {
   const panel = $('#ddPanel');
   Object.assign(panel.style, { left: left + 'px', top: top + 'px', width: w + 'px', maxHeight: (window.innerHeight - top - 16) + 'px', transform: '', opacity: '', transition: '' });
   panel.innerHTML = `<div class="dd-list">${opts.map((o, i) => `<button class="dd-opt ${o.sel ? 'sel' : ''}" data-a="ddOpt" data-k="${i}"><span>${esc(o.label)}</span>${o.sel ? '<span class="dd-check">✓</span>' : ''}</button>`).join('')}</div>
-    <button class="dd-cancel" data-a="ddClose">Abbrechen</button><div class="dd-grip" aria-hidden="true"></div>`;
+    <div class="dd-grip" aria-hidden="true"></div>`;
   ddAnchor = anchor; anchor.classList.add('open');
   $('#dd').hidden = false;
   if (!ddIsOpen) { ddIsOpen = true; lockScroll(); }
@@ -556,6 +593,19 @@ function closeDropdown() {
   panel.addEventListener('touchend', end);
   panel.addEventListener('touchcancel', end);
 })();
+/* Popup: mehrere Übungen auf einmal auswählen */
+let mpSel = [], mpCb = null;
+function pickMany(cb) {
+  mpSel = []; mpCb = cb;
+  const order = Object.keys(CATS);
+  const list = allEx().slice().sort((a, b) => (order.indexOf(a.cat) - order.indexOf(b.cat)) || a.name.localeCompare(b.name, 'de'));
+  openSheet(`<div class="mphead"><b>Übung hinzufügen</b><button class="mpclose" data-a="closeSheet" aria-label="Schließen">✕</button></div>
+    <div class="mplist">${list.map(e => `<div class="mprow" data-a="mpToggle" data-id="${e.id}">
+      <div class="mpimg">${tileBody(e)}</div>
+      <div class="grow"><div class="rt">${esc(e.name)}</div><div class="rs">${esc(typeLabel(e))}</div></div>
+      <span class="mpadd" aria-hidden="true"></span></div>`).join('')}</div>
+    <div class="mpfoot"><button class="btn" id="mpConfirm" data-a="mpConfirm" disabled>Bestätigen</button></div>`, 'tall');
+}
 function actionSheet(title, opts) {
   sheetFns = opts.map(o => o.fn);
   openSheet(`<div class="sheethead"><b>${esc(title)}</b></div>` +
@@ -701,7 +751,7 @@ const A = {
       { label: 'Übung entfernen', danger: true, fn: () => { S.active.entries.splice(ei, 1); save(); render(true); } },
     ]);
   },
-  addExToWorkout: () => pickExercise(addEntry),
+  addExToWorkout: () => pickMany(addEntries),
   finish: () => finishWorkout(),
   cancelWorkout: () => {
     if (!confirm('Training verwerfen? Alle Einträge dieses Trainings gehen verloren.')) return;
@@ -722,14 +772,31 @@ const A = {
     S.templates = S.templates.filter(t => t.id !== el.dataset.id); save();
     tab = 'home'; stack = []; render(); toast('Workout gelöscht');
   },
-  addItem: () => { const d = cur().draft; pickExercise(id => { d.items.push({ ex: id, sets: 3, reps: '8-12' }); render(true); }); },
+  addItems: () => {
+    const d = cur().draft;
+    pickMany(ids => {
+      const first = d.items.length;
+      ids.forEach(id => d.items.push({ ex: id, sets: defaultSets(id) }));
+      render(true);
+      setTimeout(() => $(`#tex-${first}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60);
+    });
+  },
+  tsAdd: el => { const sets = cur().draft.items[+el.dataset.k].sets, l = sets[sets.length - 1] || { w: '', r: '' }; sets.push({ w: l.w, r: l.r }); render(true); },
+  tsDel: el => { const sets = cur().draft.items[+el.dataset.k].sets; if (sets.length > 1) { sets.pop(); render(true); } },
+  mpToggle: el => {
+    const id = el.dataset.id, i = mpSel.indexOf(id);
+    if (i >= 0) mpSel.splice(i, 1); else mpSel.push(id);
+    el.classList.toggle('sel', i < 0);
+    const b = $('#mpConfirm'); b.disabled = !mpSel.length; b.textContent = mpSel.length ? `Bestätigen (${mpSel.length})` : 'Bestätigen';
+  },
+  mpConfirm: () => { const cb = mpCb, ids = mpSel.slice(); mpCb = null; closeSheet(); if (cb && ids.length) cb(ids); },
   delItem: el => { cur().draft.items.splice(+el.dataset.k, 1); render(true); },
   saveTpl: () => {
     const d = cur().draft;
     d.name = d.name.trim();
     if (!d.name) { toast('Bitte gib dem Workout einen Namen.'); $('[data-i="tName"]')?.focus(); return; }
     if (!d.items.length) { toast('Füge mindestens eine Übung hinzu.'); return; }
-    d.items.forEach(it => { it.sets = Math.max(1, parseInt(it.sets) || 3); });
+    d.items.forEach(it => { it.sets = it.sets.map(s => ({ w: num(s.w) ?? '', r: num(s.r) ?? '' })); });
     if (d.id) S.templates = S.templates.map(t => t.id === d.id ? d : t);
     else { d.id = 't_' + uid(); S.templates.push(d); }
     save(); toast('Workout gespeichert ✓');
@@ -797,8 +864,8 @@ const I = {
   setR: el => { const ei = +el.dataset.e; S.active.entries[ei].sets[+el.dataset.s].r = el.value; save(); refreshPlaceholders(ei); },
   pickSearch: el => { pickQ = el.value; $('#picklist').innerHTML = exListHTML(pickQ, pickCat, 'pick'); },
   tName: el => { cur().draft.name = el.value; },
-  itSets: el => { cur().draft.items[+el.dataset.k].sets = el.value; },
-  itReps: el => { cur().draft.items[+el.dataset.k].reps = el.value; },
+  tsW: el => { cur().draft.items[+el.dataset.k].sets[+el.dataset.s].w = el.value; },
+  tsR: el => { cur().draft.items[+el.dataset.k].sets[+el.dataset.s].r = el.value; },
   setRest: el => { S.settings.rest = +el.value; save(); toast('Gespeichert ✓'); },
 };
 
