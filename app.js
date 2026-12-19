@@ -477,15 +477,85 @@ function vWorkout(t) {
 
 /* ---------- Bottom Sheet ---------- */
 let sheetFns = [], pickCb = null, pickQ = '', pickCat = '';
+/* Hintergrund-Scrollen sperren, solange ein Menü offen ist */
+let scrollLocks = 0;
+function lockScroll() { if (scrollLocks++ === 0) document.documentElement.classList.add('noscroll'); }
+function unlockScroll() { if (scrollLocks > 0 && --scrollLocks === 0) document.documentElement.classList.remove('noscroll'); }
+document.addEventListener('touchmove', e => {
+  if (!scrollLocks) return;
+  const sc = e.target.closest && e.target.closest('.dd-list, .sheet');
+  if (sc && !ddDrag && sc.scrollHeight > sc.clientHeight + 1) return; // Menü selbst darf scrollen
+  e.preventDefault();
+}, { passive: false });
+
+let sheetOpen = false;
 function openSheet(html) {
   $('#sheetBody').innerHTML = html;
   $('#sheet').hidden = false;
+  if (!sheetOpen) { sheetOpen = true; lockScroll(); }
   requestAnimationFrame(() => $('#sheet').classList.add('open'));
 }
 function closeSheet() {
   $('#sheet').classList.remove('open');
+  if (sheetOpen) { sheetOpen = false; unlockScroll(); }
   setTimeout(() => { if (!$('#sheet').classList.contains('open')) $('#sheet').hidden = true; }, 220);
 }
+
+/* ---------- Dropdown (öffnet sich unter dem Button) ---------- */
+let ddFns = [], ddAnchor = null, ddDrag = null, ddIsOpen = false;
+function openDropdown(anchor, opts) {
+  ddFns = opts.map(o => o.fn);
+  const r = anchor.getBoundingClientRect(), vw = window.innerWidth;
+  const w = Math.min(Math.max(r.width, 240), vw - 24);
+  const want = r.left + w > vw - 12 ? r.right - w : r.left; // rechter Button: bündig am rechten Rand des Buttons
+  const left = Math.min(Math.max(want, 12), vw - w - 12), top = r.bottom + 8;
+  const panel = $('#ddPanel');
+  Object.assign(panel.style, { left: left + 'px', top: top + 'px', width: w + 'px', maxHeight: (window.innerHeight - top - 16) + 'px', transform: '', opacity: '', transition: '' });
+  panel.innerHTML = `<div class="dd-list">${opts.map((o, i) => `<button class="dd-opt ${o.sel ? 'sel' : ''}" data-a="ddOpt" data-k="${i}"><span>${esc(o.label)}</span>${o.sel ? '<span class="dd-check">✓</span>' : ''}</button>`).join('')}</div>
+    <button class="dd-cancel" data-a="ddClose">Abbrechen</button><div class="dd-grip" aria-hidden="true"></div>`;
+  ddAnchor = anchor; anchor.classList.add('open');
+  $('#dd').hidden = false;
+  if (!ddIsOpen) { ddIsOpen = true; lockScroll(); }
+  requestAnimationFrame(() => requestAnimationFrame(() => $('#dd').classList.add('open')));
+}
+function closeDropdown() {
+  const dd = $('#dd'), panel = $('#ddPanel');
+  if (!ddIsOpen) return;
+  ddIsOpen = false; unlockScroll();
+  if (ddAnchor) ddAnchor.classList.remove('open');
+  const dy = ddDrag ? ddDrag.dy : 0;
+  ddDrag = null;
+  panel.style.transition = '';
+  panel.style.transform = `translateY(${dy - 24}px)`; // schließt nach oben – entgegen der Öffnungsrichtung
+  panel.style.opacity = '0';
+  dd.classList.remove('open');
+  setTimeout(() => { if (!ddIsOpen) dd.hidden = true; }, 220);
+}
+// Nach oben wischen schließt das Dropdown
+(function () {
+  const panel = $('#ddPanel');
+  panel.addEventListener('touchstart', e => {
+    const list = e.target.closest('.dd-list');
+    if (list && list.scrollHeight > list.clientHeight + 1) { ddDrag = null; return; }
+    ddDrag = { y0: e.touches[0].clientY, t0: Date.now(), dy: 0 };
+  }, { passive: true });
+  panel.addEventListener('touchmove', e => {
+    if (!ddDrag) return;
+    ddDrag.dy = Math.min(0, e.touches[0].clientY - ddDrag.y0);
+    panel.style.transition = 'none';
+    panel.style.transform = `translateY(${ddDrag.dy}px)`;
+    panel.style.opacity = String(Math.max(0.3, 1 + ddDrag.dy / 260));
+  }, { passive: true });
+  const end = () => {
+    if (!ddDrag) return;
+    const { dy, t0 } = ddDrag, v = -dy / Math.max(1, Date.now() - t0);
+    if (dy < -60 || (dy < -20 && v > 0.5)) { closeDropdown(); return; }
+    ddDrag = null;
+    panel.style.transition = ''; panel.style.transform = ''; panel.style.opacity = '';
+  };
+  panel.addEventListener('touchend', end);
+  panel.addEventListener('touchcancel', end);
+})();
 function actionSheet(title, opts) {
   sheetFns = opts.map(o => o.fn);
   openSheet(`<div class="sheethead"><b>${esc(title)}</b></div>` +
@@ -667,10 +737,12 @@ const A = {
   },
   toggleMonth: el => { const m = el.dataset.m; if (openMonths.has(m)) openMonths.delete(m); else openMonths.add(m); render(true); },
 
-  pickBodyGroup: () => actionSheet('Körpergruppe', [['', 'Alle Körpergruppen'], ...Object.entries(CATS)].map(([k, v]) =>
-    ({ label: (exCat === k ? '✓ ' : '') + v, fn: () => { exCat = k; render(); window.scrollTo(0, 0); } }))),
-  pickType: () => actionSheet('Trainingsart', [['', 'Alle Trainingsarten'], ...Object.entries(TYPES)].map(([k, v]) =>
-    ({ label: (exType === k ? '✓ ' : '') + v, fn: () => { exType = k; render(); window.scrollTo(0, 0); } }))),
+  pickBodyGroup: el => openDropdown(el, [['', 'Alle Körpergruppen'], ...Object.entries(CATS)].map(([k, v]) =>
+    ({ label: v, sel: exCat === k, fn: () => { exCat = k; render(); window.scrollTo(0, 0); } }))),
+  pickType: el => openDropdown(el, [['', 'Alle Trainingsarten'], ...Object.entries(TYPES)].map(([k, v]) =>
+    ({ label: v, sel: exType === k, fn: () => { exType = k; render(); window.scrollTo(0, 0); } }))),
+  ddOpt: el => { const fn = ddFns[+el.dataset.k]; closeDropdown(); if (fn) fn(); },
+  ddClose: () => closeDropdown(),
   resetExFilter: () => { exCat = ''; exType = ''; render(); },
   pickCat: el => {
     pickCat = el.dataset.c;
