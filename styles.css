@@ -38,6 +38,9 @@ header {
 header h1 { margin: 0; font-size: 22px; font-weight: 800; letter-spacing: -.02em; flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .hbtn { background: none; border: 0; color: var(--acc); padding: 4px 4px 4px 0; margin-left: -6px; display: flex; }
 .hbtn svg { width: 28px; height: 28px; }
+.hbtn.gear { color: var(--muted); padding: 4px; margin: -2px -6px -2px 0; }
+.hbtn.gear svg { width: 25px; height: 25px; }
+.hbtn.gear:active { color: var(--text); }
 
 main { padding: 14px 16px; max-width: 640px; margin: 0 auto; }
 

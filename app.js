@@ -178,7 +178,7 @@ function back() { stack.pop(); render(); window.scrollTo(0, 0); }
 function setTab(t) { tab = t; stack = []; render(); window.scrollTo(0, 0); }
 
 const ROOTS = { home: vHome, history: vHistory, exercises: vExercises };
-const VIEWS = { exercise: vExercise, tplEdit: vTplEdit, workout: vWorkout };
+const VIEWS = { exercise: vExercise, tplEdit: vTplEdit, workout: vWorkout, settings: vSettings };
 
 function render(keepScroll) {
   const y = window.scrollY;
@@ -186,6 +186,7 @@ function render(keepScroll) {
   const { title, html } = t ? VIEWS[t.v](t) : ROOTS[tab]();
   $('#title').textContent = title;
   $('#back').hidden = !t;
+  $('#gear').hidden = !!t || tab !== 'home';
   $('#main').innerHTML = html;
   document.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b.dataset.t === tab));
   const dot = $('#navdot'); if (dot) dot.hidden = !S.active;
@@ -422,14 +423,20 @@ function vHistory() {
         <span class="chev">›</span></div>`).join('')}</div>` : ''}
     </div>`;
   }
-  h += `<h2 class="sec">Einstellungen & Daten</h2><div class="card">
-    <label class="field"><span>Standard-Pausenzeit nach einem Satz</span>
-      <select class="inp" data-i="setRest">${[0, 45, 60, 90, 120, 150, 180, 240].map(s => `<option value="${s}" ${S.settings.rest === s ? 'selected' : ''}>${s ? fmtClock(s) + ' min' : 'Kein Timer'}</option>`).join('')}</select></label>
-    <p class="hint">Deine Daten werden nur auf diesem Gerät gespeichert. Erstelle ab und zu ein Backup (z. B. in die Dateien-App oder iCloud), damit nichts verloren geht.</p>
+  return { title: 'History', html: h };
+}
+
+/* ---------- Ansicht: Einstellungen ---------- */
+function vSettings() {
+  const h = `<h2 class="sec">Training</h2><div class="card">
+    <label class="field" style="margin:0"><span>Standard-Pausenzeit nach einem Satz</span>
+      <select class="inp" data-i="setRest">${[0, 45, 60, 90, 120, 150, 180, 240].map(s => `<option value="${s}" ${S.settings.rest === s ? 'selected' : ''}>${s ? fmtClock(s) + ' min' : 'Kein Timer'}</option>`).join('')}</select></label></div>
+    <h2 class="sec">Daten</h2><div class="card">
+    <p class="hint" style="margin-top:0">Deine Daten werden nur auf diesem Gerät gespeichert. Erstelle ab und zu ein Backup (z. B. in die Dateien-App oder iCloud), damit nichts verloren geht.</p>
     <button class="btn ghost" data-a="exportData">Backup exportieren</button>
     <button class="btn ghost" data-a="importData">Backup importieren</button>
     <button class="btn text danger" data-a="wipe">Alle Daten löschen</button></div>`;
-  return { title: 'History', html: h };
+  return { title: 'Einstellungen', html: h };
 }
 function vWorkout(t) {
   const w = S.workouts.find(x => x.id === t.id);
@@ -551,7 +558,7 @@ function importFile(file) {
       if (!d || !Array.isArray(d.workouts)) throw new Error('format');
       if (!confirm(`Backup mit ${d.workouts.length} Trainings laden? Die aktuellen Daten auf diesem Gerät werden ersetzt.`)) return;
       S = normalize(d);
-      save(); tab = 'history'; stack = []; render(); toast('Backup geladen ✓');
+      save(); tab = 'home'; stack = []; render(); toast('Backup geladen ✓');
     } catch (e) { alert('Diese Datei ist kein gültiges FitLog-Backup.'); }
   };
   r.readAsText(file);
@@ -563,6 +570,7 @@ const A = {
   back: () => back(),
   openEx: el => go({ v: 'exercise', id: el.dataset.id }),
   openWorkout: el => go({ v: 'workout', id: el.dataset.id }),
+  openSettings: () => go({ v: 'settings' }),
   openWorkoutTab: el => { tab = 'history'; stack = []; go({ v: 'workout', id: el.dataset.id }); },
 
   startEmpty: () => startWorkout({ name: 'Freies Training' }),

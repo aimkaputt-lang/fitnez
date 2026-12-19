@@ -4,12 +4,12 @@ Eine Fitness-Web-App fürs Handy. Du kannst sie über GitHub Pages hosten und au
 
 ## Funktionen
 
-- **Training loggen:** Gewicht (kg) und Wiederholungen für jeden Satz eintragen und mit ✓ abhaken. Die Werte vom letzten Mal werden als Vorschlag angezeigt.
-- **Pausen-Timer:** startet automatisch nach jedem abgehakten Satz und ist einstellbar.
-- **Trainingspläne:** eigene Pläne mit beliebig vielen Trainingstagen, Übungen, Sätzen und Wiederholungen erstellen.
-- **Übungsbibliothek:** über 40 Übungen mit Schritt-für-Schritt-Anleitung, Tipps, häufigen Fehlern und einer Körpergrafik der trainierten Muskeln. Eigene Übungen lassen sich hinzufügen.
-- **Fortschritt:** Diagramm pro Übung, Bestleistungen 🏆 und ein geschätztes Maximalgewicht.
-- **Verlauf & Backup:** alle Trainings im Überblick, dazu Export und Import als Datei.
+Die App hat drei Seiten, erreichbar über die Leiste unten:
+
+- **Home:** eigene Workouts erstellen (Name, Übungen, Sätze × Wiederholungen) und mit einem Tipp starten, oder ein freies Training beginnen. Während des Trainings trägst du Gewicht (kg) und Wiederholungen pro Satz ein und hakst ihn mit ✓ ab. Die Werte vom letzten Mal stehen als Vorschlag drin. Ein Pausen-Timer startet automatisch.
+- **History:** alle gespeicherten Workouts, nach Monaten sortiert. Ein Monat lässt sich aufklappen, die Zahl in Klammern zeigt die Anzahl der Workouts. Ein Tipp auf ein Workout zeigt alle Sätze, die Dauer und das Volumen.
+- **Einstellungen** (Zahnrad oben rechts auf Home): Pausenzeit, Backup exportieren und importieren, alle Daten löschen.
+- **Übungen:** über 40 Übungen mit Schritt-für-Schritt-Anleitung, Tipps, häufigen Fehlern, einer Körpergrafik der trainierten Muskeln und deinem Fortschritt (Diagramm, Bestleistung). Eigene Übungen lassen sich hinzufügen.
 
 ## Auf GitHub Pages veröffentlichen
 
@@ -36,8 +36,8 @@ Ab jetzt startet FitLog wie eine App über das Symbol auf dem Home-Bildschirm.
 
 - Alle Daten bleiben **nur auf deinem iPhone** und werden nirgendwohin hochgeladen.
 - Die Home-Bildschirm-App hat einen eigenen Speicher, getrennt von Safari.
-- Wenn du die App vom Home-Bildschirm löschst, sind auch die Daten weg. Mach deshalb ab und zu unter **Verlauf → Backup exportieren** eine Sicherung, z. B. in der Dateien-App oder in iCloud Drive.
+- Wenn du die App vom Home-Bildschirm löschst, sind auch die Daten weg. Mach deshalb ab und zu unter **Home → Zahnrad → Backup exportieren** eine Sicherung, z. B. in der Dateien-App oder in iCloud Drive.
 
 ## App später ändern
 
-Geänderte Dateien einfach erneut auf GitHub hochladen. Damit iPhones die neue Version sicher laden, in `sw.js` die Zeile `const CACHE = 'fitlog-v3';` hochzählen (z. B. auf `fitlog-v4`). Die App aktualisiert sich dann beim nächsten oder übernächsten Öffnen.
+Geänderte Dateien einfach erneut auf GitHub hochladen. Damit iPhones die neue Version sicher laden, in `sw.js` die Zeile `const CACHE = 'fitlog-v6';` hochzählen (z. B. auf `fitlog-v7`). Die App lädt die neue Version automatisch, sobald sie online geöffnet wird.
